@@ -1,0 +1,377 @@
+---
+title: "Analisis Pengelompokan Hewan Berdasarkan Karakteristik Biologis Menggunakan Metode Hierarchical Clustering dan Partition Around Medoids (PAM)"
+author: "Suci wardatun Nasifah"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    theme: flatly
+    highlight: tango
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+# 1. Deskripsi Dataset
+
+Penelitian kali ini menggunakan dataset Zoo Dataset
+(<https://archive.ics.uci.edu/dataset/111/zoo>) bersumber dari UCI
+Machine Learning Repository. Dataset ini berisi 101 data hewan dengan 17
+atribut karakteristik dan 1 atribut kelas (type). Tujuan dari penelitian
+ini ialah mengelompokkan hewan berdasarkan kemiripan karakteristik
+fisiknya menggunakan metode clustering sehingga diperoleh
+kelompok-kelompok hewan yang memiliki sifat serupa.
+
+```{r}
+library(cluster)
+library(readxl)
+library(factoextra)
+
+zoo <- read_excel("D:/Semester 4/Statistical Mechine Learning/zoo.xlsx")
+str(zoo)
+sum(is.na(zoo))
+```
+
+Di dataset Zoo, nilai 0 dan 1 bukan merupakan angka yang menunjukkan
+besar-kecil, melainkan atribut biner (ya/tidak). sedangkan pada variabel
+legs merupakan jumlah kaki yang dimiliki setiap hewan.
+
+# 2. Seleksi Variabel
+
+```{r}
+# Hapus kolom nama hewan
+data_cluster <- zoo[, !(names(zoo) %in% c("animal_name"))]
+
+# Simpan kelas asli
+kelas_asli <- data_cluster$type
+
+# Hapus kolom type untuk clustering
+data_cluster <- data_cluster[, !(names(data_cluster) %in% c("type"))]
+```
+
+Pada tahap ini, dilakukan penghapusan beberapa variabel, di antaranya:
+
+1\. animal_name, variabel ini dihapus karena hanya berisi nama hewan dan
+tidak memiliki kontribusi terhadap proses clustering. nama hewan tidak
+digunakan untuk menghitung kemiripan
+
+2\. type, pada clustering yang merupakan metode unsupervised learning,
+algoritma tidak boleh mengetahui kelas asli hewan. Sehingga type hanya
+digunakan untuk interpretasi hasil saja.
+
+# 3. Standarisasi Data
+
+```{r}
+data_scaled <- scale(data_cluster)
+summary (data_cluster)
+summary(data_scaled)
+```
+
+Karena pada variabel legs terdapat angka selain 0 dan 1, ini akan
+menyebabkan variabel legs lebih dominan dalam perhitungan jarak.
+
+# 4. Perhitungan Jarak
+
+```{r}
+dist_man <- dist(
+  data_scaled,
+  method = "manhattan"
+)
+```
+
+Jarak Manhattan lebih sesuai untuk data biner karena menghitung selisih
+absolut antar atribut.
+
+# 5. Menentukan Jumlah Clustering Optimal
+
+```{r}
+# Silhoutte Method 
+sil <- numeric(10)
+for(i in 2:10){
+  pam_fit <- pam(
+    data_scaled,
+    k = i,
+    metric = "manhattan"
+  )
+  sil[i] <- pam_fit$silinfo$avg.width
+}
+plot(
+  2:10,
+  sil[2:10],
+  type = "b",
+  xlab = "Jumlah Cluster",
+  ylab = "Average Silhouette Width",
+  main = "Penentuan Cluster Optimal"
+)
+k <- which.max(sil)
+cat("Cluster Optimal =", k, "\n")
+```
+
+Nilai Silhouette dihitung untuk berbagai jumlah cluster. Kemudian
+dipilih nilai k dengan Average Silhouette Width tertinggi.
+
+# 6. Metode 1 : Hierarchical Clustering (Complete Linkage)
+
+```{r}
+hc <- hclust(
+  dist_man,
+  method = "complete"
+)
+plot(
+  hc,
+  main = "Hierarchical Clustering"
+)
+hc_cluster <- cutree(
+  hc,
+  k
+)
+cat("\nCluster Hierarchical\n")
+print(hc_cluster)
+```
+
+Berdasarkan hasil Hierarchical Clustering dengan metode Complete Linkage
+dan jarak Manhattan, data hewan pada dataset Zoo berhasil dikelompokkan
+ke dalam 5 cluster. Setiap angka pada output cluster menunjukkan
+keanggotaan suatu objek terhadap cluster tertentu. Hasil pengelompokan
+ini menunjukkan bahwa hewan-hewan dengan karakteristik yang mirip
+cenderung berada dalam cluster yang sama, sehingga dapat digunakan untuk
+mengidentifikasi pola kemiripan berdasarkan atribut biologis yang
+dimiliki.
+
+```{r}
+table(hc_cluster)
+```
+
+Hasil Hierarchical Clustering menghasilkan 5 cluster dengan distribusi
+anggota yang berbeda-beda
+
+# 7. Metode 2 : PAM Clustering
+
+```{r}
+pam_res <- pam(
+  data_scaled,
+  k,
+  metric = "manhattan"
+)
+pam_cluster <- pam_res$clustering
+cat("\nCluster PAM\n")
+print(pam_cluster)
+plot(
+  pam_res,
+  main = "PAM Clustering"
+)
+```
+
+○ = Cluster 1
+
+△ = Cluster 2
+
+◇ = Cluster 3
+
+\+ = Cluster 4
+
+× = Cluster 5
+
+Visualisasi hasil PAM Clustering menunjukkan bahwa data hewan pada
+dataset Zoo berhasil dikelompokkan ke dalam lima cluster. Setiap titik
+pada grafik merepresentasikan satu objek hewan, sedangkan elips
+menunjukkan area persebaran masing-masing cluster. Berdasarkan hasil
+visualisasi, terlihat bahwa beberapa cluster memiliki pemisahan yang
+cukup jelas, terutama cluster yang berada di sisi kanan grafik,
+sementara beberapa cluster lainnya masih menunjukkan kedekatan antar
+anggota. Selain itu, dua komponen utama yang digunakan dalam visualisasi
+mampu menjelaskan sekitar 50,07% variasi data, sehingga grafik dapat
+memberikan gambaran umum mengenai struktur pengelompokan yang terbentuk.
+
+Berdasarkan hasil validasi menggunakan Silhouette Coefficient, metode
+PAM menghasilkan Average Silhouette Width sebesar 0,57. Nilai tersebut
+menunjukkan bahwa kualitas cluster yang terbentuk tergolong baik karena
+berada pada rentang 0,50–0,70. Dari lima cluster yang terbentuk, Cluster
+1 dan Cluster 3 memiliki kualitas terbaik dengan nilai rata-rata
+silhouette masing-masing sebesar 0,66 dan 0,65. Sementara itu, Cluster 4
+dan Cluster 5 memiliki nilai silhouette yang lebih rendah, yaitu 0,38
+dan 0,41, yang menunjukkan bahwa pemisahan antar objek pada cluster
+tersebut belum sebaik cluster lainnya. Secara keseluruhan, hasil ini
+menunjukkan bahwa metode PAM mampu mengelompokkan data Zoo dengan
+tingkat kekompakan dan keterpisahan cluster yang cukup baik.
+
+# 8. Perbandingan dengan Type Asli
+
+```{r}
+cat("\nTabel Hierarchical\n")
+print(
+  table(
+    Type = kelas_asli,
+    Cluster = hc_cluster
+  )
+)
+cat("\nTabel PAM\n")
+print(
+  table(
+    Type = kelas_asli,
+    Cluster = pam_cluster
+  )
+)
+```
+
+1.  Hierarchical : Berdasarkan perbandingan antara hasil Hierarchical
+    Clustering dan kelas asli pada dataset Zoo, terlihat bahwa beberapa
+    kelompok hewan berhasil dikelompokkan dengan sangat baik. Seluruh
+    Mammal (Type 1) tergabung pada Cluster 1, seluruh Bird (Type 2)
+    berada pada Cluster 3, seluruh Fish (Type 4) berada pada Cluster 2,
+    dan seluruh Bug (Type 6) berada pada Cluster 4. Namun demikian,
+    kelompok Reptile (Type 3), Amphibian (Type 5), dan Invertebrate
+    (Type 7) masih tersebar pada beberapa cluster yang berbeda.
+2.  PAM : Berdasarkan hasil PAM Clustering, sebagian besar kelompok
+    hewan berhasil dikelompokkan dengan baik sesuai kelas aslinya.
+
+# 9. Visualisasi
+
+```{r}
+plot(
+  data_scaled[,1:2],
+  col = hc_cluster,
+  pch = 19,
+  main = "Hierarchical Clustering"
+)
+
+fviz_cluster(
+  list(
+    data = data_scaled,
+    cluster = pam_cluster
+  ),
+  geom = "point"
+)
+```
+
+1.  Hierarchical : Terlihat terdapat beberapa kelompok yang berbeda,
+    namun karena kedua variabel bersifat biner (0 dan 1), banyak data
+    bertumpuk pada titik yang sama
+2.  PAM : Visualisasi hasil clustering menunjukkan bahwa lima cluster
+    yang terbentuk memiliki pola pemisahan yang cukup jelas. Cluster 1
+    dan Cluster 2 terlihat paling berbeda dibanding cluster lainnya
+    karena terletak pada area yang terpisah. Sementara itu, Cluster 3,
+    Cluster 4, dan Cluster 5 berada pada wilayah yang lebih berdekatan,
+    yang mengindikasikan adanya kesamaan karakteristik antar anggota
+    cluster tersebut. Dua komponen utama yang digunakan dalam
+    visualisasi mampu menjelaskan sekitar 50,1% variasi data (Dim1 =
+    29,2% dan Dim2 = 20,9%), sehingga grafik cukup representatif untuk
+    menggambarkan struktur pengelompokan pada dataset Zoo.
+
+# 10. Validasi Clustering
+
+```{r}
+# Silhouette PAM
+sil_pam <- silhouette(
+  pam_cluster,
+  dist_man
+)
+
+# Silhouette Hierarchical
+sil_hc <- silhouette(
+  hc_cluster,
+  dist_man
+)
+
+# Rata-rata Silhoutte Width
+avg_sil_pam <- mean(
+  sil_pam[,3]
+)
+avg_sil_hc <- mean(
+  sil_hc[,3]
+)
+cat("Average Silhouette PAM :", avg_sil_pam, "\n")
+cat("Average Silhouette HC  :", avg_sil_hc, "\n")
+
+# Silhoutte Plot PAM 
+fviz_silhouette(sil_pam) +
+  labs(
+    title = "Silhouette Plot - PAM",
+    subtitle = paste(
+      "Average Silhouette Width =",
+      round(avg_sil_pam,4)
+    )
+  )
+
+# Silhoutte Plot Hierarchical 
+fviz_silhouette(sil_hc) +
+  labs(
+    title = "Silhouette Plot - Hierarchical Clustering",
+    subtitle = paste(
+      "Average Silhouette Width =",
+      round(avg_sil_hc,4)
+    )
+  )
+
+# Tabel Komparasi 
+hasil_validasi <- data.frame(
+  Metode = c(
+    "PAM",
+    "Hierarchical Clustering"
+  ),
+  
+  Avg_Silhouette_Score = round(
+    c(
+      avg_sil_pam,
+      avg_sil_hc
+    ),
+    4
+  ),
+  Keterangan = ifelse(
+    c(
+      avg_sil_pam,
+      avg_sil_hc
+    ) == max(
+      avg_sil_pam,
+      avg_sil_hc
+    ),
+    "TERBAIK",
+    "-"
+  )
+)
+
+print(hasil_validasi)
+```
+
+Berdasarkan hasil validasi menggunakan Silhouette Coefficient, metode
+PAM memperoleh nilai rata-rata Silhouette Width sebesar 0,6234,
+sedangkan Hierarchical Clustering memperoleh nilai sebesar 0,5478.
+Karena nilai Silhouette yang lebih tinggi menunjukkan kualitas cluster
+yang lebih baik, maka metode PAM dipilih sebagai metode terbaik dalam
+mengelompokkan data Zoo.
+
+# 11. Kesimpulan
+
+Berdasarkan hasil analisis yang telah dilakukan pada Zoo Dataset,
+diperoleh jumlah cluster optimal sebanyak lima cluster berdasarkan
+metode Silhouette. Proses pengelompokan data dilakukan menggunakan dua
+metode clustering, yaitu Hierarchical Clustering dan Partition Around
+Medoids (PAM), dengan menerapkan jarak Manhattan yang sesuai untuk
+karakteristik data biner pada dataset Zoo. Hasil visualisasi menunjukkan
+bahwa cluster yang terbentuk memiliki tingkat pemisahan yang cukup baik,
+terutama pada kelompok hewan dengan karakteristik yang khas seperti
+mamalia, burung, ikan, dan serangga. Perbandingan antara hasil
+clustering dan kelas asli menunjukkan bahwa kedua metode mampu
+mengelompokkan sebagian besar hewan sesuai dengan karakteristik
+biologisnya.
+
+Pada metode Hierarchical Clustering, kelompok mamalia,
+burung, ikan, dan serangga cenderung terkumpul dalam cluster yang sama
+sehingga menunjukkan tingkat pengelompokan yang baik. Meskipun demikian, beberapa hewan dari kelompok reptil, amfibi, dan invertebrata masih
+tersebar pada lebih dari satu cluster karena memiliki karakteristik yang
+mirip dengan kelompok lainnya. Hasil yang diperoleh dari metode PAM juga
+memperlihatkan pola pengelompokan yang serupa dengan tingkat pemisahan
+cluster yang cukup baik. Berdasarkan tahap validasi menggunakan Average
+Silhouette Width, metode PAM menunjukkan kinerja yang lebih baik
+dibandingkan Hierarchical Clustering karena menghasilkan nilai
+silhouette yang lebih tinggi. Nilai tersebut mengindikasikan bahwa
+cluster yang terbentuk oleh PAM memiliki tingkat kekompakan internal
+yang lebih baik serta pemisahan antar cluster yang lebih jelas. Secara
+keseluruhan, baik Hierarchical Clustering maupun PAM terbukti mampu
+mengelompokkan data pada Zoo Dataset secara efektif. 
+
+Namun, berdasarkan
+hasil evaluasi yang dilakukan, metode PAM dapat dianggap sebagai metode
+yang lebih optimal karena menghasilkan kualitas cluster yang lebih baik
+dibandingkan Hierarchical Clustering.
